@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>法師報到</title>
+<style>
+  :root {
+    --paper: #f6f1e7; --card: #fffdf8; --ink: #2b2118; --muted: #7a6a58; --line: #e2d8c6;
+    --accent: #8a4f17; --accent-soft: #f0e2cc;
+    --ok: #2e7d4f; --ok-bg: #e3f3e8; --dup: #a3690f; --dup-bg: #fbefd3; --err: #b3352b; --err-bg: #fbe4e1;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper); color: var(--ink);
+    font-family: -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    font-size: 17px; line-height: 1.45; -webkit-text-size-adjust: 100%;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  button, select, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  header {
+    position: sticky; top: 0; z-index: 5; background: var(--paper);
+    border-bottom: 1px solid var(--line); padding: 10px 14px;
+    display: grid; grid-template-columns: 1fr auto; gap: 8px 8px; align-items: center;
+  }
+  .course-row { display: flex; gap: 8px; grid-column: 1 / -1; }
+  .course-row select {
+    flex: 1; min-width: 0; height: 48px; padding: 0 12px; font-size: 19px; font-weight: 600;
+    background: var(--card); border: 1.5px solid var(--accent); border-radius: 10px;
+  }
+  .btn {
+    height: 48px; padding: 0 16px; border-radius: 10px; border: 1.5px solid var(--line);
+    background: var(--card); white-space: nowrap;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.small { height: 36px; padding: 0 12px; font-size: 15px; border-radius: 8px; }
+  .btn.ghost { background: transparent; }
+  .btn:disabled { opacity: .5; }
+  .meta-row { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1; font-size: 15px; color: var(--muted); }
+  .meta-row input[type=date] {
+    height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
+  }
+  .meta-row .spacer { flex: 1; }
+  #sync { font-size: 14px; }
+  #sync.warn { color: var(--err); font-weight: 600; }
+
+  main { padding: 12px 14px 40px; display: grid; gap: 12px; max-width: 1100px; margin: 0 auto; }
+  @media (min-width: 820px) {
+    main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+    .col-left { position: sticky; top: 118px; }
+  }
+  .col-left, .col-right { display: grid; gap: 12px; }
+
+  .scanner {
+    position: relative; background: #1d1711; border-radius: 14px; overflow: hidden;
+    aspect-ratio: 4 / 3; max-height: 52vh; width: 100%;
+  }
+  .scanner video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .scanner video.mirror { transform: scaleX(-1); }
+  .frame {
+    position: absolute; left: 50%; top: 46%; width: min(58%, 260px); aspect-ratio: 1;
+    transform: translate(-50%, -50%); border: 3px solid rgba(255,255,255,.85); border-radius: 16px;
+    box-shadow: 0 0 0 100vmax rgba(0,0,0,.28); pointer-events: none;
+  }
+  .cam-off {
+    position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px;
+    align-items: center; justify-content: center; color: #f3e9d8; text-align: center; padding: 20px;
+  }
+  .cam-off p { margin: 0; font-size: 15px; opacity: .85; }
+  .cam-tools { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; }
+  .cam-tools button {
+    height: 36px; padding: 0 10px; border-radius: 8px; border: 0; background: rgba(0,0,0,.5); color: #fff; font-size: 14px;
+  }
+
+  #result {
+    border-radius: 14px; padding: 14px 16px; background: var(--card); border: 1.5px solid var(--line);
+    min-height: 92px; display: flex; flex-direction: column; justify-content: center;
+  }
+  #result .big { font-size: 30px; font-weight: 700; line-height: 1.2; word-break: break-word; }
+  #result .sub { font-size: 17px; margin-top: 2px; }
+  #result.idle .big { font-size: 19px; font-weight: 500; color: var(--muted); }
+  #result.ok { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+  #result.dup { background: var(--dup-bg); border-color: var(--dup); color: var(--dup); }
+  #result.err { background: var(--err-bg); border-color: var(--err); color: var(--err); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 8px; text-align: center; }
+  .stat .num { font-size: 34px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .stat .lbl { font-size: 15px; color: var(--muted); }
+  .stat .note { font-size: 12px; color: var(--muted); min-height: 17px; }
+  .stat.done .num { color: var(--ok); }
+  .stat.todo .num { color: var(--err); }
+
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); }
+  .tabs button {
+    height: 50px; border: 0; background: transparent; font-size: 17px; color: var(--muted);
+    border-bottom: 3px solid transparent;
+  }
+  .tabs button[aria-selected=true] { color: var(--accent); font-weight: 700; border-bottom-color: var(--accent); }
+  .search { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .search input {
+    width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff;
+  }
+  ul.list { list-style: none; margin: 0; padding: 0; }
+  ul.list li {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); min-height: 56px;
+  }
+  ul.list li:last-child { border-bottom: 0; }
+  .who { flex: 1; min-width: 0; }
+  .who .nm { font-size: 19px; font-weight: 600; word-break: break-word; }
+  .who .id { font-size: 13px; color: var(--muted); }
+  .tag { font-size: 12px; padding: 2px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); margin-left: 6px; font-weight: 600; }
+  .tag.pending { background: var(--dup-bg); color: var(--dup); }
+  .time { font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .empty { padding: 26px 16px; text-align: center; color: var(--muted); }
+
+  dialog {
+    border: 0; border-radius: 16px; padding: 20px; width: min(92vw, 440px); background: var(--card); color: var(--ink);
+    box-shadow: 0 20px 60px rgba(0,0,0,.3);
+  }
+  dialog::backdrop { background: rgba(30,20,10,.5); }
+  dialog h2 { margin: 0 0 12px; font-size: 21px; }
+  dialog label { display: block; font-size: 15px; color: var(--muted); margin: 12px 0 4px; }
+  dialog input[type=text], dialog input[type=url], dialog input[type=password] {
+    width: 100%; height: 48px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff;
+  }
+  dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  dialog .msg { margin-top: 10px; font-size: 15px; color: var(--err); min-height: 22px; }
+  dialog p { margin: 6px 0; }
+  .hint { font-size: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="course-row">
+    <select id="course" aria-label="課程"></select>
+    <button class="btn primary" id="btnAddCourse">＋ 新增課程</button>
+  </div>
+  <div class="meta-row">
+    <label for="date">日期</label>
+    <input type="date" id="date">
+    <span class="spacer"></span>
+    <span id="sync"></span>
+    <button class="btn small ghost" id="btnSettings" aria-label="設定">設定</button>
+  </div>
+</header>
+
+<main>
+  <div class="col-left">
+    <div class="scanner">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="frame" id="frame" hidden></div>
+      <div class="cam-tools" id="camTools" hidden>
+        <button id="btnFlip">切換鏡頭</button>
+        <button id="btnStop">關閉</button>
+      </div>
+      <div class="cam-off" id="camOff">
+        <button class="btn primary" id="btnStart">開啟相機掃描</button>
+        <p id="camMsg">把法師的 QR Code 對準鏡頭就會自動報到</p>
+      </div>
+    </div>
+    <div id="result" class="idle" role="status" aria-live="assertive">
+      <div class="big" id="resBig">請先選擇課程，再掃 QR Code</div>
+      <div class="sub" id="resSub"></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="num" id="nExpected">–</div><div class="lbl">應到</div><div class="note" id="noteExpected"></div></div>
+      <div class="stat done"><div class="num" id="nChecked">–</div><div class="lbl">已報到</div><div class="note" id="noteChecked"></div></div>
+      <div class="stat todo"><div class="num" id="nMissing">–</div><div class="lbl">未報到</div><div class="note"></div></div>
+    </div>
+  </div>
+
+  <div class="col-right">
+    <div class="panel">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tabMissing" aria-selected="true">未報到</button>
+        <button role="tab" id="tabChecked" aria-selected="false">已報到</button>
+      </div>
+      <div class="search"><input type="search" id="q" placeholder="搜尋法名或 ID" autocomplete="off"></div>
+      <ul class="list" id="list"></ul>
+    </div>
+  </div>
+</main>
+
+<dialog id="dlgSettings">
+  <form method="dialog" id="formSettings">
+    <h2>連線設定</h2>
+    <label for="inApi">Apps Script 網址（結尾是 /exec）</label>
+    <input type="url" id="inApi" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off">
+    <label for="inPin">密碼（試算表「設定」分頁的 B1）</label>
+    <input type="password" id="inPin" autocomplete="off" inputmode="numeric">
+    <div class="msg" id="setMsg"></div>
+    <div class="actions">
+      <button type="button" class="btn" id="btnSetCancel">取消</button>
+      <button type="submit" class="btn primary" id="btnSetSave">儲存並連線</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgCourse">
+  <form method="dialog" id="formCourse">
+    <h2>新增課程</h2>
+    <label for="inCourse">課程名稱</label>
+    <input type="text" id="inCourse" maxlength="60" autocomplete="off" placeholder="例如：週六禪修、臨時共修">
+    <div class="msg" id="courseMsg"></div>
+    <div class="actions">
+      <button type="button" class="btn" id="btnCourseCancel">取消</button>
+      <button type="submit" class="btn primary">新增並選擇</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgConfirm">
+  <h2 id="cfTitle"></h2>
+  <p id="cfText"></p>
+  <div class="actions">
+    <button class="btn" id="cfNo">取消</button>
+    <button class="btn primary" id="cfYes">確定</button>
+  </div>
+</dialog>
+
+<script src="jsQR.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  // 想省掉每台裝置輸入網址的步驟，可以把 Apps Script 網址直接填在這裡：
+  const DEFAULT_API_URL = '';
+
+  const LS = { api: 'ck.api', pin: 'ck.pin', roster: 'ck.roster', courses: 'ck.courses',
+               course: 'ck.course', queue: 'ck.queue', facing: 'ck.facing', device: 'ck.device' };
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  /* ---------- 狀態 ---------- */
+  let apiUrl = store.get(LS.api, '') || DEFAULT_API_URL;
+  let pin = store.get(LS.pin, '');
+  let roster = store.get(LS.roster, []);      // [{id, name, courses:[]}]
+  let courses = store.get(LS.courses, []);    // [name]
+  let course = store.get(LS.course, '');
+  let date = today();
+  let dateManual = false;                     // 使用者手動改過日期就不自動跳到今天
+  let queue = store.get(LS.queue, []);        // 尚未上傳的報到 [{course, date, id, name}]
+  let checked = new Map();                    // idKey -> {id, name, time, type, pending}
+  let tab = 'missing';
+  let mutation = 0;                           // 本機每次變動 +1，用來丟棄過期的 status 回應
+  let flushing = false;
+  let online = true;
+  const device = store.get(LS.device, '') || (() => {
+    const d = 'D-' + Math.random().toString(36).slice(2, 6).toUpperCase(); store.set(LS.device, d); return d;
+  })();
+
+  function today() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function nowHM() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function idKey(v) {
+    const s = String(v == null ? '' : v).trim();
+    return /^\d+$/.test(s) ? s.replace(/^0+(?=\d)/, '') : s.toUpperCase();
+  }
+  function findMember(raw) {
+    const k = idKey(raw);
+    return k ? roster.find((m) => idKey(m.id) === k) || null : null;
+  }
+  function fixedList() { return roster.filter((m) => m.courses.includes(course)); }
+  function expectedList() { const f = fixedList(); return f.length ? f : roster; }
+  function inSession(item) { return item.course === course && item.date === date; }
+
+  /* ---------- API ---------- */
+  async function api(body) {
+    if (!apiUrl) throw new Error('no_api');
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 25000);
+    try {
+      // Content-Type 用 text/plain，瀏覽器才不會先送 CORS 預檢（Apps Script 不回應預檢）
+      const r = await fetch(apiUrl, {
+        method: 'POST', redirect: 'follow', signal: ctl.signal,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ key: pin }, body))
+      });
+      const data = await r.json();
+      setOnline(true);
+      return data;
+    } catch (e) {
+      setOnline(false);
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function setOnline(v) { online = v; renderSync(); }
+  function renderSync() {
+    const el = $('sync');
+    if (queue.length) { el.textContent = queue.length + ' 筆待上傳'; el.className = 'warn'; }
+    else if (!online) { el.textContent = '離線中'; el.className = 'warn'; }
+    else { el.textContent = ''; el.className = ''; }
+  }
+
+  async function loadInit() {
+    const res = await api({ action: 'init' });
+    if (!res.ok) throw new Error(res.error || 'error');
+    roster = res.roster || [];
+    const merged = (res.courses || []).slice();
+    courses.forEach((c) => { if (queue.some((q) => q.course === c) && !merged.includes(c)) merged.push(c); });
+    if (course && !merged.includes(course)) merged.push(course);
+    courses = merged;
+    store.set(LS.roster, roster); store.set(LS.courses, courses);
+    renderCourses(); render();
+  }
+
+  let statusBusy = false, statusAgain = false;
+  async function refreshStatus() {
+    if (!course || !apiUrl) return;
+    if (statusBusy) { statusAgain = true; return; }
+    statusBusy = true;
+    const mark = mutation, c = course, d = date;
+    try {
+      const res = await api({ action: 'status', course: c, date: d });
+      if (res.ok && mark === mutation && c === course && d === date && !flushing) {
+        const next = new Map();
+        (res.checked || []).forEach((x) => next.set(idKey(x.id), { id: x.id, name: x.name, time: x.time, type: x.type, pending: false }));
+        queue.filter(inSession).forEach((q) => {
+          const k = idKey(q.id);
+          if (!next.has(k)) next.set(k, checked.get(k) || { id: q.id, name: q.name, time: nowHM(), type: '', pending: true });
+        });
+        checked = next;
+        render();
+      } else if (res.ok === false && res.error === 'unauthorized') {
+        openSettings('密碼不對，請重新輸入。');
+      } else if (mark !== mutation) {
+        statusAgain = true;
+      }
+    } catch (e) { /* 離線：保留畫面上的資料 */ }
+    statusBusy = false;
+    if (statusAgain) { statusAgain = false; setTimeout(refreshStatus, 400); }
+  }
+
+  /* ---------- 報到 ---------- */
+  let lastCode = '', lastAt = 0, lastUnknownRefresh = 0;
+
+  async function handleScan(raw, fromCamera) {
+    const code = String(raw || '').trim();
+    if (!code) return;
+    const t = Date.now();
+    if (fromCamera) {
+      if (code === lastCode && t - lastAt < 3500) return;   // 同一張 QR 停在鏡頭前不重複處理
+      lastCode = code; lastAt = t;
+    }
+    if (!course) { show('err', '請先選擇課程', '上方選課程，或按「新增課程」'); beep('err'); return; }
+
+    let m = findMember(code);
+    if (!m && apiUrl && t - lastUnknownRefresh > 10000) {     // 名單可能剛更新過，重新抓一次再比對
+      lastUnknownRefresh = t;
+      try { await loadInit(); m = findMember(code); } catch (e) {}
+    }
+    if (!m) { show('err', '名單中找不到', 'ID：' + code); beep('err'); return; }
+
+    const k = idKey(m.id);
+    const had = checked.get(k);
+    if (had) { show('dup', m.name, '已經報到過了（' + had.time + '）'); beep('dup'); return; }
+
+    const fixed = fixedList();
+    const type = !fixed.length ? '' : (m.courses.includes(course) ? '固定' : '臨時');
+    checked.set(k, { id: m.id, name: m.name, time: nowHM(), type, pending: true });
+    queue.push({ course, date, id: m.id, name: m.name });
+    store.set(LS.queue, queue);
+    mutation++;
+    show('ok', m.name, '報到成功' + (type === '臨時' ? '（臨時參加）' : ''));
+    beep('ok');
+    render();
+    flush();
+  }
+
+  async function flush() {
+    if (flushing || !queue.length || !apiUrl) return;
+    flushing = true;
+    try {
+      while (queue.length) {
+        const item = queue[0];
+        const res = await api({ action: 'checkin', course: item.course, date: item.date, id: item.id, device });
+        if (!res.ok) {
+          if (res.error === 'unauthorized') openSettings('密碼不對，請重新輸入。');
+          break;
+        }
+        queue.shift(); store.set(LS.queue, queue); mutation++;
+        if (inSession(item)) {
+          const k = idKey(item.id);
+          if (res.status === 'unknown') {
+            checked.delete(k);
+            show('err', '名單中找不到', item.name + '（ID：' + item.id + '）已不在法師名單裡');
+            beep('err');
+          } else {
+            const prev = checked.get(k) || {};
+            checked.set(k, { id: res.id || item.id, name: res.name || item.name, time: res.time || prev.time || nowHM(),
+                             type: res.status === 'ok' ? (res.type || '') : (prev.type || ''), pending: false });
+          }
+          render();
+        }
+      }
+    } catch (e) { /* 網路不通：留在佇列，稍後自動重試 */ }
+    flushing = false;
+    renderSync();
+    if (queue.length) setTimeout(flush, 5000); else refreshStatus();
+  }
+
+  async function undo(entry) {
+    const yes = await confirmBox('取消報到', '確定要取消「' + entry.name + '」在這門課的報到嗎？');
+    if (!yes) return;
+    const k = idKey(entry.id);
+    const qi = queue.findIndex((q) => inSession(q) && idKey(q.id) === k);
+    if (qi === 0 && flushing) { show('dup', '這筆正在上傳', '請過幾秒再按取消'); return; }
+    if (qi >= 0) {
+      queue.splice(qi, 1); store.set(LS.queue, queue);
+    } else {
+      try {
+        const res = await api({ action: 'undo', course, date, id: entry.id });
+        if (!res.ok) throw new Error(res.error);
+      } catch (e) { show('err', '取消失敗', '網路不通，請稍後再試'); return; }
+    }
+    checked.delete(k); mutation++;
+    show('idle', '已取消「' + entry.name + '」的報到', '');
+    render(); refreshStatus();
+  }
+
+  /* ---------- 畫面 ---------- */
+  let resTimer = null;
+  function show(kind, big, sub) {
+    $('result').className = kind;
+    $('resBig').textContent = big; $('resSub').textContent = sub || '';
+    clearTimeout(resTimer);
+    if (kind !== 'idle') resTimer = setTimeout(idle, 6000);
+  }
+  function idle() {
+    $('result').className = 'idle';
+    $('resBig').textContent = course ? '請將 QR Code 對準鏡頭' : '請先選擇課程，再掃 QR Code';
+    $('resSub').textContent = '';
+  }
+
+  function renderCourses() {
+    const sel = $('course');
+    sel.textContent = '';
+    const ph = document.createElement('option');
+    ph.value = ''; ph.textContent = '— 請選擇課程 —';
+    sel.appendChild(ph);
+    courses.forEach((c) => { const o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); });
+    sel.value = courses.includes(course) ? course : '';
+  }
+
+  function render() {
+    renderSync();
+    const exp = course ? expectedList() : [];
+    const fixed = course ? fixedList() : [];
+    const missing = exp.filter((m) => !checked.has(idKey(m.id)));
+    const done = Array.from(checked.values());
+    const extra = done.filter((x) => x.type === '臨時').length;
+
+    $('nExpected').textContent = course ? exp.length : '–';
+    $('nChecked').textContent = course ? done.length : '–';
+    $('nMissing').textContent = course ? missing.length : '–';
+    $('noteExpected').textContent = !course ? '' : (fixed.length ? '此課固定名單' : '全部法師名單');
+    $('noteChecked').textContent = extra ? '含臨時 ' + extra + ' 位' : '';
+    $('tabMissing').textContent = '未報到' + (course ? '（' + missing.length + '）' : '');
+    $('tabChecked').textContent = '已報到' + (course ? '（' + done.length + '）' : '');
+    $('tabMissing').setAttribute('aria-selected', tab === 'missing');
+    $('tabChecked').setAttribute('aria-selected', tab === 'checked');
+
+    const q = $('q').value.trim().toUpperCase();
+    const match = (x) => !q || String(x.name).toUpperCase().includes(q) || String(x.id).toUpperCase().includes(q);
+    const ul = $('list');
+    ul.textContent = '';
+
+    if (!course) { ul.appendChild(emptyRow('選好課程後，這裡會顯示名單')); return; }
+    if (!roster.length) { ul.appendChild(emptyRow('法師名單是空的，請先在試算表「法師名單」分頁填入 ID 與法名')); return; }
+
+    if (tab === 'missing') {
+      const rows = missing.filter(match);
+      if (!rows.length) { ul.appendChild(emptyRow(q ? '找不到符合的法師' : '全部都報到了')); return; }
+      rows.forEach((m) => {
+        const li = document.createElement('li');
+        li.appendChild(who(m.name, m.id));
+        const b = document.createElement('button');
+        b.className = 'btn small'; b.textContent = '補報到';
+        b.addEventListener('click', async () => {
+          if (await confirmBox('手動報到', '替「' + m.name + '」報到「' + course + '」？')) handleScan(m.id, false);
+        });
+        li.appendChild(b);
+        ul.appendChild(li);
+      });
+    } else {
+      const rows = done.filter(match).sort((a, b) => String(b.time).localeCompare(String(a.time)));
+      if (!rows.length) { ul.appendChild(emptyRow(q ? '找不到符合的法師' : '還沒有人報到')); return; }
+      rows.forEach((x) => {
+        const li = document.createElement('li');
+        const w = who(x.name, x.id);
+        if (x.type === '臨時') w.firstChild.appendChild(tagEl('臨時', ''));
+        if (x.pending) w.firstChild.appendChild(tagEl('上傳中', 'pending'));
+        li.appendChild(w);
+        const t = document.createElement('span'); t.className = 'time'; t.textContent = x.time; li.appendChild(t);
+        const b = document.createElement('button');
+        b.className = 'btn small ghost'; b.textContent = '取消';
+        b.addEventListener('click', () => undo(x));
+        li.appendChild(b);
+        ul.appendChild(li);
+      });
+    }
+  }
+  function who(name, id) {
+    const w = document.createElement('div'); w.className = 'who';
+    const n = document.createElement('div'); n.className = 'nm'; n.textContent = name || '（未填法名）';
+    const i = document.createElement('div'); i.className = 'id'; i.textContent = 'ID ' + id;
+    w.appendChild(n); w.appendChild(i); return w;
+  }
+  function tagEl(text, cls) { const s = document.createElement('span'); s.className = 'tag ' + cls; s.textContent = text; return s; }
+  function emptyRow(text) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = text; return li; }
+
+  function confirmBox(title, text) {
+    return new Promise((resolve) => {
+      const dlg = $('dlgConfirm');
+      $('cfTitle').textContent = title; $('cfText').textContent = text;
+      const done = (v) => { $('cfYes').onclick = $('cfNo').onclick = dlg.oncancel = null; if (dlg.open) dlg.close(); resolve(v); };
+      $('cfYes').onclick = () => done(true);
+      $('cfNo').onclick = () => done(false);
+      dlg.oncancel = () => done(false);
+      dlg.showModal();
+    });
+  }
+
+  function selectCourse(name) {
+    course = name; store.set(LS.course, course);
+    checked = new Map(); mutation++;
+    queue.filter(inSession).forEach((q) => checked.set(idKey(q.id), { id: q.id, name: q.name, time: nowHM(), type: '', pending: true }));
+    $('course').value = courses.includes(course) ? course : '';
+    idle(); render(); refreshStatus();
+  }
+
+  /* ---------- 設定 / 新增課程 ---------- */
+  function openSettings(msg) {
+    const dlg = $('dlgSettings');
+    $('inApi').value = apiUrl; $('inPin').value = pin; $('setMsg').textContent = msg || '';
+    $('btnSetCancel').hidden = !(apiUrl && pin);
+    if (!dlg.open) dlg.showModal();
+  }
+  $('btnSettings').addEventListener('click', () => openSettings(''));
+  $('btnSetCancel').addEventListener('click', () => $('dlgSettings').close());
+  $('dlgSettings').addEventListener('cancel', (e) => { if (!(apiUrl && pin)) e.preventDefault(); });
+  $('formSettings').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const u = $('inApi').value.trim(), p = $('inPin').value.trim();
+    if (!/^https:\/\/.+/.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(u)) { $('setMsg').textContent = '網址要以 https:// 開頭'; return; }
+    if (!p) { $('setMsg').textContent = '請輸入密碼'; return; }
+    const oldU = apiUrl, oldP = pin;
+    apiUrl = u; pin = p;
+    $('btnSetSave').disabled = true; $('setMsg').textContent = '連線中…';
+    try {
+      await loadInit();
+      store.set(LS.api, apiUrl); store.set(LS.pin, pin);
+      $('dlgSettings').close();
+      refreshStatus(); flush();
+    } catch (err) {
+      apiUrl = oldU; pin = oldP;
+      $('setMsg').textContent = err.message === 'unauthorized'
+        ? '密碼不對（看試算表「設定」分頁的 B1）'
+        : '連不上。請確認網址結尾是 /exec，而且部署的存取權選了「所有人」。';
+    }
+    $('btnSetSave').disabled = false;
+  });
+
+  $('btnAddCourse').addEventListener('click', () => {
+    $('inCourse').value = ''; $('courseMsg').textContent = '';
+    $('dlgCourse').showModal(); $('inCourse').focus();
+  });
+  $('btnCourseCancel').addEventListener('click', () => $('dlgCourse').close());
+  $('formCourse').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = $('inCourse').value.trim();
+    if (!name) { $('courseMsg').textContent = '請輸入課程名稱'; return; }
+    if (!courses.includes(name)) { courses.push(name); store.set(LS.courses, courses); }
+    renderCourses();
+    selectCourse(name);
+    $('dlgCourse').close();
+    // 背景寫回試算表；就算這次沒寫成功，第一筆報到時後端也會自動補上這門課
+    api({ action: 'addCourse', name }).catch(() => {});
+  });
+
+  $('course').addEventListener('change', (e) => selectCourse(e.target.value));
+  $('date').addEventListener('change', (e) => {
+    date = e.target.value || today(); e.target.value = date;
+    dateManual = date !== today();
+    selectCourse(course);
+  });
+  function rollDate() {                       // 畫面開著過夜時，自動換成今天
+    if (dateManual || date === today()) return;
+    date = today(); $('date').value = date; selectCourse(course);
+  }
+  $('tabMissing').addEventListener('click', () => { tab = 'missing'; render(); });
+  $('tabChecked').addEventListener('click', () => { tab = 'checked'; render(); });
+  $('q').addEventListener('input', render);
+
+  /* ---------- 聲音 ---------- */
+  let audio = null;
+  function unlockAudio() {
+    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) {}
+  }
+  document.addEventListener('pointerdown', unlockAudio, { passive: true });
+  function tone(freq, start, dur) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(audio.destination);
+    const t0 = audio.currentTime + start;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function beep(kind) {
+    try { if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 60 : [80, 60, 80]); } catch (e) {}
+    if (!audio || audio.state !== 'running') return;
+    try {
+      if (kind === 'ok') tone(1040, 0, 0.14);
+      else if (kind === 'dup') { tone(620, 0, 0.12); tone(620, 0.18, 0.12); }
+      else tone(220, 0, 0.45);
+    } catch (e) {}
+  }
+
+  /* ---------- 相機 ---------- */
+  const video = $('video');
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  let stream = null, scanning = false, scanTimer = null, detector = null, wakeLock = null;
+  let facing = store.get(LS.facing, 'environment');
+
+  (async () => {
+    try {
+      if ('BarcodeDetector' in window) {
+        const f = await window.BarcodeDetector.getSupportedFormats();
+        if (f.includes('qr_code')) detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      }
+    } catch (e) { detector = null; }
+  })();
+
+  async function startCamera() {
+    stopCamera();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $('camMsg').textContent = location.protocol === 'https:' || location.hostname === 'localhost'
+        ? '這個瀏覽器不支援相機，請改用 Safari 或 Chrome 開啟'
+        : '要用 https 網址才能開相機（GitHub Pages 的網址就是 https）';
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      });
+    } catch (e) {
+      $('camMsg').textContent = e && e.name === 'NotAllowedError'
+        ? '相機權限被拒絕。請在瀏覽器的網站設定裡允許相機，再按一次。'
+        : '開不了相機（' + (e && e.name || '未知錯誤') + '）。請確認沒有其他 App 正在用相機。';
+      return;
+    }
+    video.srcObject = stream;
+    const st = stream.getVideoTracks()[0].getSettings();
+    video.classList.toggle('mirror', st.facingMode === 'user');
+    try { await video.play(); } catch (e) {}
+    $('camOff').hidden = true; $('frame').hidden = false; $('camTools').hidden = false;
+    scanning = true; tick();
+    requestWakeLock();
+  }
+  function stopCamera() {
+    scanning = false; clearTimeout(scanTimer);
+    if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+    video.srcObject = null;
+    $('camOff').hidden = false; $('frame').hidden = true; $('camTools').hidden = true;
+    if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+  }
+  async function requestWakeLock() {
+    try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {}
+  }
+  async function tick() {
+    if (!scanning) return;
+    if (video.readyState >= 2 && video.videoWidth && !document.hidden) {
+      let text = null;
+      if (detector) {
+        try { const r = await detector.detect(video); if (r.length) text = r[0].rawValue; }
+        catch (e) { detector = null; }
+      }
+      if (!detector && window.jsQR) {
+        const vw = video.videoWidth, vh = video.videoHeight;
+        const s = Math.min(1, 800 / Math.max(vw, vh));
+        const w = Math.round(vw * s), h = Math.round(vh * s);
+        canvas.width = w; canvas.height = h;
+        ctx.drawImage(video, 0, 0, w, h);
+        const img = ctx.getImageData(0, 0, w, h);
+        const code = window.jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
+        if (code && code.data) text = code.data;
+      }
+      if (text) handleScan(text, true);
+    }
+    scanTimer = setTimeout(tick, 120);
+  }
+  $('btnStart').addEventListener('click', startCamera);
+  $('btnStop').addEventListener('click', stopCamera);
+  $('btnFlip').addEventListener('click', () => {
+    facing = facing === 'environment' ? 'user' : 'environment';
+    store.set(LS.facing, facing); startCamera();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { if (scanning) requestWakeLock(); rollDate(); refreshStatus(); flush(); }
+  });
+
+  /* ---------- 啟動 ---------- */
+  (function boot() {
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('api')) {                       // 支援用 ?api=網址 的連結幫裝置預先填好網址
+      apiUrl = qs.get('api'); store.set(LS.api, apiUrl);
+      history.replaceState(null, '', location.pathname);
+    }
+    $('date').value = date;
+    renderCourses();
+    if (course && !courses.includes(course)) course = '';
+    if (course) selectCourse(course); else { idle(); render(); }
+
+    if (!apiUrl || !pin) { openSettings(''); }
+    else {
+      loadInit().then(() => { refreshStatus(); flush(); })
+        .catch((e) => { if (e.message === 'unauthorized') openSettings('密碼不對，請重新輸入。'); });
+    }
+    setInterval(() => { if (!document.hidden) { rollDate(); refreshStatus(); } }, 15000);
+    window.addEventListener('online', () => { flush(); refreshStatus(); });
+  })();
+})();
+</script>
+</body>
+</html>
