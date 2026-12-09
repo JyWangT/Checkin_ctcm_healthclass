@@ -2,8 +2,10 @@
  * 法師報到系統 — Google Apps Script 後端
  *
  * 用法：
- *   1. 在 Google Sheet 裡開「擴充功能 → Apps Script」，把這個檔案整個貼上。
- *   2. 執行一次 setup()（會建立工作表與密碼）。
+ *   1. 把這個檔案整個貼進 Apps Script 專案。兩種專案都可以：
+ *        - 從 Google Sheet 的「擴充功能 → Apps Script」開的（綁在那份試算表上）
+ *        - 直接在 script.google.com 開的獨立專案（setup 會自動建一份新的試算表）
+ *   2. 執行一次 setup()（會建立工作表與密碼；執行記錄裡會印出試算表網址）。
  *   3. 「部署 → 新增部署作業 → 網頁應用程式」：執行身分＝我，存取權＝所有人。
  *   4. 把部署網址貼到前端（GitHub Pages）的設定裡。
  *
@@ -36,8 +38,20 @@ function onOpen() {
     .addToUi();
 }
 
-function setup() {
+/** 取得資料用的試算表：綁定的那一份；獨立專案則用 setup 時記下來的那一份。 */
+function getSS_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss) return ss;
+  var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+  return id ? SpreadsheetApp.openById(id) : null;
+}
+
+function setup() {
+  var ss = getSS_();
+  if (!ss) {
+    ss = SpreadsheetApp.create('法師報到系統');
+    PropertiesService.getScriptProperties().setProperty('SHEET_ID', ss.getId());
+  }
 
   var roster = ensureSheet_(ss, TAB.roster, ['ID', '法名', '固定課程（選填，多門課用 ; 分隔）']);
   roster.getRange('A:A').setNumberFormat('@'); // ID 當文字，保留開頭的 0
@@ -67,6 +81,9 @@ function setup() {
   sessions.getRange(1, 1).setFormula(
     "=IFERROR(QUERY('" + TAB.log + "'!A2:G, \"select B, C, count(D) where D is not null " +
     "group by B, C order by B desc label B '日期', C '課程', count(D) '報到人數'\", 0), \"尚無報到記錄\")");
+
+  console.log('試算表：' + ss.getUrl());
+  console.log('密碼在「設定」分頁的 B1：' + conf.getRange(1, 2).getValue());
 }
 
 function ensureSheet_(ss, name, headers) {
@@ -102,7 +119,8 @@ function respond_(obj) {
 
 function handle_(p) {
   try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getSS_();
+    if (!ss) return { ok: false, error: 'not_setup', message: '請先在 Apps Script 執行一次 setup()' };
     if (!checkKey_(ss, p.key)) return { ok: false, error: 'unauthorized' };
     switch (String(p.action || '')) {
       case 'init': return init_(ss);
