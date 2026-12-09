@@ -31,13 +31,6 @@ var LOG_HEADERS = ['時間', '日期', '課程', 'ID', '法名', '類別', '週�
 
 /* ---------- 選單與初始化 ---------- */
 
-function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('報到系統')
-    .addItem('初始化 / 修復工作表', 'setup')
-    .addToUi();
-}
-
 /** 取得資料用的試算表：綁定的那一份；獨立專案則用 setup 時記下來的那一份。 */
 function getSS_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -84,6 +77,16 @@ function setup() {
 
   console.log('試算表：' + ss.getUrl());
   console.log('密碼在「設定」分頁的 B1：' + conf.getRange(1, 2).getValue());
+}
+
+/** 試算表選單（只有綁在試算表上的專案才有；獨立專案沒有選單，直接忽略）。 */
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('報到系統')
+      .addItem('初始化 / 修復工作表', 'setup')
+      .addToUi();
+  } catch (e) {}
 }
 
 function ensureSheet_(ss, name, headers) {
