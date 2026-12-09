@@ -287,18 +287,22 @@
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 25000);
     try {
-      // Content-Type 用 text/plain，瀏覽器才不會先送 CORS 預檢（Apps Script 不回應預檢）
-      const r = await fetch(apiUrl, {
-        method: 'POST', redirect: 'follow', signal: ctl.signal,
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(Object.assign({ key: pin }, body))
-      });
-      const data = await r.json();
+      let r;
+      try {
+        // Content-Type 用 text/plain，瀏覽器才不會先送 CORS 預檢（Apps Script 不回應預檢）
+        r = await fetch(apiUrl, {
+          method: 'POST', redirect: 'follow', signal: ctl.signal,
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(Object.assign({ key: pin }, body))
+        });
+      } catch (e) {
+        setOnline(false);
+        throw new Error('network');          // 連不到，或被瀏覽器擋下（通常是存取權不是「所有人」）
+      }
       setOnline(true);
-      return data;
-    } catch (e) {
-      setOnline(false);
-      throw e;
+      const text = await r.text();
+      try { return JSON.parse(text); }
+      catch (e) { throw new Error('not_json'); }   // 回來的是網頁不是資料：網址不對或部署不是最新版
     } finally {
       clearTimeout(timer);
     }
@@ -314,7 +318,7 @@
 
   async function loadInit() {
     const res = await api({ action: 'init' });
-    if (!res.ok) throw new Error(res.error || 'error');
+    if (!res.ok) { const err = new Error(res.error || 'error'); err.detail = res.message || ''; throw err; }
     roster = res.roster || [];
     const merged = (res.courses || []).slice();
     courses.forEach((c) => { if (queue.some((q) => q.course === c) && !merged.includes(c)) merged.push(c); });
@@ -562,7 +566,9 @@
   $('formSettings').addEventListener('submit', async (e) => {
     e.preventDefault();
     const u = $('inApi').value.trim(), p = $('inPin').value.trim();
-    if (!/^https:\/\/.+/.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(u)) { $('setMsg').textContent = '網址要以 https:// 開頭'; return; }
+    const local = /^http:\/\/(localhost|127\.0\.0\.1)/.test(u);
+    const bad = local ? '' : urlProblem(u);
+    if (bad) { $('setMsg').textContent = bad; return; }
     if (!p) { $('setMsg').textContent = '請輸入密碼'; return; }
     const oldU = apiUrl, oldP = pin;
     apiUrl = u; pin = p;
@@ -574,12 +580,29 @@
       refreshStatus(); flush();
     } catch (err) {
       apiUrl = oldU; pin = oldP;
-      $('setMsg').textContent = err.message === 'unauthorized'
-        ? '密碼不對（看試算表「設定」分頁的 B1）'
-        : '連不上。請確認網址結尾是 /exec，而且部署的存取權選了「所有人」。';
+      $('setMsg').textContent = explain(err);
     }
     $('btnSetSave').disabled = false;
   });
+
+  function urlProblem(u) {
+    if (!/^https:\/\//.test(u)) return '網址要以 https:// 開頭';
+    if (/\/home\/projects\/|\/edit(\?|$)/.test(u)) return '這是編輯器的網址。要貼的是「部署 → 管理部署作業」裡的「網頁應用程式」網址（結尾是 /exec）。';
+    if (/\/dev(\?|$)/.test(u)) return '這是測試用網址（/dev），只有你自己登入時能用。請貼結尾是 /exec 的那一個。';
+    if (/script\.google\.com\/a\//.test(u)) return '這個網址裡有 /a/…，表示是用學校或機構的 Google 帳號部署的，沒登入的裝置連不進來。請改用個人 @gmail.com 帳號部署。';
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[^\/]+\/exec$/.test(u)) return '網址格式不對。應該長這樣：https://script.google.com/macros/s/一長串/exec';
+    return '';
+  }
+  function explain(err) {
+    switch (err.message) {
+      case 'unauthorized': return '已經連上了，但密碼不對。密碼是試算表「設定」分頁 B1 那一格的數字。';
+      case 'not_setup': return '已經連上了，但後端還沒初始化。請回 Apps Script，函式選 setup 執行一次。';
+      case 'server_error': return '已經連上了，但後端出錯：' + (err.detail || '未知錯誤') + '。請把這段訊息給 Claude。';
+      case 'not_json': return '網址有回應，但不是報到系統。請到「部署 → 管理部署作業 → 編輯」，版本選「新版本」再部署一次，並確認貼的是最新程式。';
+      case 'network': return '連不到這個網址。最常見的原因：部署時「誰可以存取」不是「所有人」（選「擁有 Google 帳戶的任何人」是不行的）。可以用無痕視窗打開這個網址測試：如果要求登入，就是這個原因。';
+      default: return '連線失敗（' + err.message + '）';
+    }
+  }
 
   $('btnAddCourse').addEventListener('click', () => {
     $('inCourse').value = ''; $('courseMsg').textContent = '';
