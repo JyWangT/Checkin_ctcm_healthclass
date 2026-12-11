@@ -164,11 +164,11 @@
       </div>
       <div class="cam-off" id="camOff">
         <button class="btn primary" id="btnStart">開啟相機掃描</button>
-        <p id="camMsg">把法師的 QR Code 對準鏡頭就會自動報到</p>
+        <p id="camMsg">把 QR Code 對準鏡頭就會自動報到</p>
       </div>
     </div>
     <div id="result" class="idle" role="status" aria-live="assertive">
-      <div class="big" id="resBig">請先選擇課程，再掃 QR Code</div>
+      <div class="big" id="resBig">請將 QR Code 對準鏡頭</div>
       <div class="sub" id="resSub"></div>
     </div>
     <div class="stats">
@@ -341,6 +341,7 @@
     try {
       const res = await api({ action: 'status', course: c, date: d });
       if (res.ok && mark === mutation && c === course && d === date && !flushing) {
+        if (!roster.length && tab === 'missing') tab = 'checked';
         const next = new Map();
         (res.checked || []).forEach((x) => next.set(idKey(x.id), { id: x.id, name: x.name, time: x.time, type: x.type, pending: false }));
         queue.filter(inSession).forEach((q) => {
@@ -360,7 +361,8 @@
   }
 
   /* ---------- 報到 ---------- */
-  let lastCode = '', lastAt = 0, lastUnknownRefresh = 0;
+  let lastCode = '', lastAt = 0;
+  const DEFAULT_COURSE = '報到';
 
   async function handleScan(raw, fromCamera) {
     const code = String(raw || '').trim();
@@ -370,26 +372,33 @@
       if (code === lastCode && t - lastAt < 3500) return;   // 同一張 QR 停在鏡頭前不重複處理
       lastCode = code; lastAt = t;
     }
-    if (!course) { show('err', '請先選擇課程', '上方選課程，或按「新增課程」'); beep('err'); return; }
+    if (!course) {                                           // 沒選課程也能直接刷：記在預設的「報到」底下
+      if (!courses.includes(DEFAULT_COURSE)) { courses.push(DEFAULT_COURSE); store.set(LS.courses, courses); }
+      renderCourses(); selectCourse(DEFAULT_COURSE);
+    }
 
     let m = findMember(code);
-    if (!m && apiUrl && t - lastUnknownRefresh > 10000) {     // 名單可能剛更新過，重新抓一次再比對
-      lastUnknownRefresh = t;
-      try { await loadInit(); m = findMember(code); } catch (e) {}
+    let outside = false;
+    if (!m) {
+      // 不在名單（或沒有名單）也照樣報到，直接記代碼。只擋掉明顯不是代碼的內容（例如網址）。
+      if (!/^[A-Za-z0-9._-]{1,40}$/.test(code)) {
+        show('err', '這不是報到用的 QR Code', code.slice(0, 40)); beep('err'); return;
+      }
+      m = { id: code, name: '', courses: [] };
+      outside = roster.length > 0;
     }
-    if (!m) { show('err', '名單中找不到', 'ID：' + code); beep('err'); return; }
 
     const k = idKey(m.id);
     const had = checked.get(k);
-    if (had) { show('dup', m.name, '已經報到過了（' + had.time + '）'); beep('dup'); return; }
+    if (had) { show('dup', m.name || m.id, '已經報到過了（' + had.time + '）'); beep('dup'); return; }
 
     const fixed = fixedList();
-    const type = !fixed.length ? '' : (m.courses.includes(course) ? '固定' : '臨時');
+    const type = outside ? '名單外' : (!fixed.length ? '' : (m.courses.includes(course) ? '固定' : '臨時'));
     checked.set(k, { id: m.id, name: m.name, time: nowHM(), type, pending: true });
     queue.push({ course, date, id: m.id, name: m.name });
     store.set(LS.queue, queue);
     mutation++;
-    show('ok', m.name, '報到成功' + (type === '臨時' ? '（臨時參加）' : ''));
+    show('ok', m.name || m.id, '報到成功　' + nowHM() + (type === '臨時' ? '（臨時參加）' : type === '名單外' ? '（不在名單內）' : ''));
     beep('ok');
     render();
     flush();
@@ -409,9 +418,9 @@
         queue.shift(); store.set(LS.queue, queue); mutation++;
         if (inSession(item)) {
           const k = idKey(item.id);
-          if (res.status === 'unknown') {
+          if (res.status === 'invalid' || res.status === 'unknown') {
             checked.delete(k);
-            show('err', '名單中找不到', item.name + '（ID：' + item.id + '）已不在法師名單裡');
+            show('err', '這筆沒有記錄成功', '代碼「' + item.id + '」不被後端接受');
             beep('err');
           } else {
             const prev = checked.get(k) || {};
@@ -456,7 +465,7 @@
   }
   function idle() {
     $('result').className = 'idle';
-    $('resBig').textContent = course ? '請將 QR Code 對準鏡頭' : '請先選擇課程，再掃 QR Code';
+    $('resBig').textContent = '請將 QR Code 對準鏡頭';
     $('resSub').textContent = '';
   }
 
@@ -478,12 +487,14 @@
     const done = Array.from(checked.values());
     const extra = done.filter((x) => x.type === '臨時').length;
 
-    $('nExpected').textContent = course ? exp.length : '–';
+    const hasRoster = roster.length > 0;
+    const outsideN = done.filter((x) => x.type === '名單外').length;
+    $('nExpected').textContent = course && hasRoster ? exp.length : '–';
     $('nChecked').textContent = course ? done.length : '–';
-    $('nMissing').textContent = course ? missing.length : '–';
-    $('noteExpected').textContent = !course ? '' : (fixed.length ? '此課固定名單' : '全部法師名單');
-    $('noteChecked').textContent = extra ? '含臨時 ' + extra + ' 位' : '';
-    $('tabMissing').textContent = '未報到' + (course ? '（' + missing.length + '）' : '');
+    $('nMissing').textContent = course && hasRoster ? missing.length : '–';
+    $('noteExpected').textContent = !course ? '' : (!hasRoster ? '沒有名單' : (fixed.length ? '此課固定名單' : '全部名單'));
+    $('noteChecked').textContent = [extra ? '臨時 ' + extra : '', outsideN ? '名單外 ' + outsideN : ''].filter(Boolean).join('、');
+    $('tabMissing').textContent = '未報到' + (course && hasRoster ? '（' + missing.length + '）' : '');
     $('tabChecked').textContent = '已報到' + (course ? '（' + done.length + '）' : '');
     $('tabMissing').setAttribute('aria-selected', tab === 'missing');
     $('tabChecked').setAttribute('aria-selected', tab === 'checked');
@@ -494,7 +505,9 @@
     ul.textContent = '';
 
     if (!course) { ul.appendChild(emptyRow('選好課程後，這裡會顯示名單')); return; }
-    if (!roster.length) { ul.appendChild(emptyRow('法師名單是空的，請先在試算表「法師名單」分頁填入 ID 與法名')); return; }
+    if (tab === 'missing' && !hasRoster) {
+      ul.appendChild(emptyRow('沒有名單，所以沒有「未報到」可以列。掃到的代碼都在「已報到」。')); return;
+    }
 
     if (tab === 'missing') {
       const rows = missing.filter(match);
@@ -516,7 +529,7 @@
       rows.forEach((x) => {
         const li = document.createElement('li');
         const w = who(x.name, x.id);
-        if (x.type === '臨時') w.firstChild.appendChild(tagEl('臨時', ''));
+        if (x.type === '臨時' || x.type === '名單外') w.firstChild.appendChild(tagEl(x.type, ''));
         if (x.pending) w.firstChild.appendChild(tagEl('上傳中', 'pending'));
         li.appendChild(w);
         const t = document.createElement('span'); t.className = 'time'; t.textContent = x.time; li.appendChild(t);
@@ -530,9 +543,10 @@
   }
   function who(name, id) {
     const w = document.createElement('div'); w.className = 'who';
-    const n = document.createElement('div'); n.className = 'nm'; n.textContent = name || '（未填法名）';
-    const i = document.createElement('div'); i.className = 'id'; i.textContent = 'ID ' + id;
-    w.appendChild(n); w.appendChild(i); return w;
+    const n = document.createElement('div'); n.className = 'nm'; n.textContent = name || id;
+    w.appendChild(n);
+    if (name) { const i = document.createElement('div'); i.className = 'id'; i.textContent = 'ID ' + id; w.appendChild(i); }
+    return w;
   }
   function tagEl(text, cls) { const s = document.createElement('span'); s.className = 'tag ' + cls; s.textContent = text; return s; }
   function emptyRow(text) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = text; return li; }

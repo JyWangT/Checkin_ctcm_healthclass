@@ -10,7 +10,7 @@
  *   4. 把部署網址貼到前端（GitHub Pages）的設定裡。
  *
  * 工作表：
- *   法師名單：ID | 法名 | 固定課程（選填，多門課用 ; 分隔）
+ *   法師名單：ID | 法名 | 固定課程（整張表都是選填。沒有名單也能報到：掃到什麼代碼就記什麼代碼＋時間）
  *   課程    ：課程名稱 | 建立時間
  *   報到記錄：時間 | 日期 | 課程 | ID | 法名 | 類別 | 週（週一日期）| 裝置
  *   每週統計：每位法師每週報到次數（公式自動更新）
@@ -271,7 +271,12 @@ function checkin_(ss, p) {
   for (var i = 0; i < roster.length; i++) {
     if (idKey_(roster[i].id) === key) { member = roster[i]; break; }
   }
-  if (!key || !member) return { ok: true, status: 'unknown', id: String(p.id == null ? '' : p.id) };
+  if (!member) {
+    // 不在名單（或根本沒有名單）也照樣報到：直接記下掃到的代碼。只擋掉明顯不是代碼的內容（例如網址）。
+    var raw = String(p.id == null ? '' : p.id).trim();
+    if (!/^[A-Za-z0-9._-]{1,40}$/.test(raw)) return { ok: true, status: 'invalid', id: raw.slice(0, 60) };
+    member = { id: raw, name: '', courses: [], outside: roster.length > 0 };
+  }
 
   var rows = sessionRows_(ss, s);
   for (var j = 0; j < rows.length; j++) {
@@ -280,9 +285,9 @@ function checkin_(ss, p) {
     }
   }
 
-  // 類別：這門課有固定名單時，名單內＝固定、名單外＝臨時；沒有固定名單就留空
+  // 類別：這門課有固定名單時，固定名單內＝固定、其他＝臨時；有名單但代碼不在名單裡＝名單外；其餘留空
   var hasFixed = roster.some(function (m) { return m.courses.indexOf(s.course) >= 0; });
-  var type = !hasFixed ? '' : (member.courses.indexOf(s.course) >= 0 ? '固定' : '臨時');
+  var type = member.outside ? '名單外' : (!hasFixed ? '' : (member.courses.indexOf(s.course) >= 0 ? '固定' : '臨時'));
 
   ensureCourse_(ss, s.course, roster);
 
