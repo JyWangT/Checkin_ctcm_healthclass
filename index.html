@@ -197,10 +197,10 @@
     <input type="url" id="inApi" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off">
     <label for="inPin">密碼（試算表「設定」分頁的 B1）</label>
     <input type="password" id="inPin" autocomplete="off" inputmode="numeric">
-    <p class="hint">在這裡改的網址和密碼只存在這台裝置上。</p>
+    <p class="hint">密碼只存在這台裝置上，每台裝置輸入一次就好。</p>
     <div class="msg" id="setMsg"></div>
     <div class="actions">
-      <button type="button" class="btn" id="btnSetReset">恢復預設</button>
+      <button type="button" class="btn" id="btnSetReset">預設網址</button>
       <button type="button" class="btn" id="btnSetCancel">取消</button>
       <button type="submit" class="btn primary" id="btnSetSave">儲存並連線</button>
     </div>
@@ -234,10 +234,10 @@
 (() => {
   'use strict';
 
-  // 預設連線：每台裝置打開就直接連這裡。要換後端或密碼，改這兩行；
-  // 單一裝置想臨時用別的，按畫面右上「連線設定」改（只存在那台裝置上）。
+  // 預設後端網址：每台裝置打開就帶這個網址，只要再輸入一次密碼。
+  // 密碼不要寫在這裡——這個檔案是公開的，寫了等於名單公開。
+  // 單一裝置想用別的網址，按畫面右上「連線設定」改（只存在那台裝置上）。
   const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbwCV49Fb-2xoOFwkFs8rh_WL-AJMZetVnVWYZrRaR0p4EEzmMujOpvr6ULAYPLma2Ts6Q/exec';
-  const DEFAULT_PIN = '905448';
 
   const LS = { api: 'ck.api', pin: 'ck.pin', roster: 'ck.roster', courses: 'ck.courses',
                course: 'ck.course', queue: 'ck.queue', facing: 'ck.facing', device: 'ck.device' };
@@ -249,7 +249,7 @@
 
   /* ---------- 狀態 ---------- */
   let apiUrl = store.get(LS.api, '') || DEFAULT_API_URL;
-  let pin = store.get(LS.pin, '') || DEFAULT_PIN;
+  let pin = store.get(LS.pin, '');
   let roster = store.get(LS.roster, []);      // [{id, name, courses:[]}]
   let courses = store.get(LS.courses, []);    // [name]
   let course = store.get(LS.course, '');
@@ -566,10 +566,10 @@
   }
   $('btnSettings').addEventListener('click', () => openSettings(''));
   $('btnSetCancel').addEventListener('click', () => $('dlgSettings').close());
-  $('btnSetReset').hidden = !(DEFAULT_API_URL && DEFAULT_PIN);
-  $('btnSetReset').addEventListener('click', () => {      // 把欄位填回網頁內建的預設值，按「儲存並連線」才生效
-    $('inApi').value = DEFAULT_API_URL; $('inPin').value = DEFAULT_PIN;
-    $('setMsg').textContent = '已填回預設值，按「儲存並連線」套用。';
+  $('btnSetReset').hidden = !DEFAULT_API_URL;
+  $('btnSetReset').addEventListener('click', () => {      // 把網址填回網頁內建的預設值，按「儲存並連線」才生效
+    $('inApi').value = DEFAULT_API_URL;
+    $('setMsg').textContent = '已填回預設網址，按「儲存並連線」套用。';
   });
   $('dlgSettings').addEventListener('cancel', (e) => { if (!(apiUrl && pin)) e.preventDefault(); });
   $('formSettings').addEventListener('submit', async (e) => {
