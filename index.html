@@ -333,6 +333,7 @@
     const res = await api({ action: 'init' });
     if (!res.ok) { const err = new Error(res.error || 'error'); err.detail = res.message || ''; throw err; }
     roster = res.roster || [];
+    if (!res.version) show('err', '後端還是舊版', '不在名單的代碼會記不進去。請把最新的 Code.gs 重新貼進 Apps Script，再部署成「新版本」');
     const merged = (res.courses || []).slice();
     courses.forEach((c) => { if (queue.some((q) => q.course === c) && !merged.includes(c)) merged.push(c); });
     if (course && !merged.includes(course)) merged.push(course);
@@ -427,9 +428,13 @@
         queue.shift(); store.set(LS.queue, queue); mutation++;
         if (inSession(item)) {
           const k = idKey(item.id);
-          if (res.status === 'invalid' || res.status === 'unknown') {
+          if (res.status === 'unknown') {                 // 只有舊版後端才會回這個
             checked.delete(k);
-            show('err', '這筆沒有記錄成功', '代碼「' + item.id + '」不被後端接受');
+            show('err', '後端還是舊版，這筆沒記到', '請把最新的 Code.gs 重新貼進 Apps Script，再部署成「新版本」');
+            beep('err');
+          } else if (res.status === 'invalid') {
+            checked.delete(k);
+            show('err', '這筆沒有記錄成功', '代碼「' + item.id + '」的格式不被接受');
             beep('err');
           } else {
             const prev = checked.get(k) || {};

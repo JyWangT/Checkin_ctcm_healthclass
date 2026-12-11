@@ -18,6 +18,9 @@
  *   設定    ：密碼
  */
 
+/** 程式版本。前端和外部測試用它確認部署的是不是最新版（不需要密碼就能查）。 */
+var VERSION = '2026-12-10c';
+
 var TAB = {
   roster: '法師名單',
   courses: '課程',
@@ -122,6 +125,7 @@ function respond_(obj) {
 
 function handle_(p) {
   try {
+    if (String(p.action || '') === 'version') return { ok: true, version: VERSION };
     var ss = getSS_();
     if (!ss) return { ok: false, error: 'not_setup', message: '請先在 Apps Script 執行一次 setup()' };
     if (!checkKey_(ss, p.key)) return { ok: false, error: 'unauthorized' };
@@ -233,7 +237,7 @@ function validSession_(p) {
 
 function init_(ss) {
   var roster = getRoster_(ss);
-  return { ok: true, roster: roster, courses: getCourses_(ss, roster) };
+  return { ok: true, version: VERSION, roster: roster, courses: getCourses_(ss, roster) };
 }
 
 function sessionRows_(ss, s) {
