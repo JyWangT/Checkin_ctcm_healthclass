@@ -131,7 +131,7 @@
   dialog input[type=text], dialog input[type=url], dialog input[type=password] {
     width: 100%; height: 48px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff;
   }
-  dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  dialog .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 18px; }
   dialog .msg { margin-top: 10px; font-size: 15px; color: var(--err); min-height: 22px; }
   dialog p { margin: 6px 0; }
   .hint { font-size: 14px; color: var(--muted); }
@@ -149,7 +149,7 @@
     <input type="date" id="date">
     <span class="spacer"></span>
     <span id="sync"></span>
-    <button class="btn small ghost" id="btnSettings" aria-label="設定">設定</button>
+    <button class="btn small" id="btnSettings">連線設定</button>
   </div>
 </header>
 
@@ -197,8 +197,10 @@
     <input type="url" id="inApi" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off">
     <label for="inPin">密碼（試算表「設定」分頁的 B1）</label>
     <input type="password" id="inPin" autocomplete="off" inputmode="numeric">
+    <p class="hint">在這裡改的網址和密碼只存在這台裝置上。</p>
     <div class="msg" id="setMsg"></div>
     <div class="actions">
+      <button type="button" class="btn" id="btnSetReset">恢復預設</button>
       <button type="button" class="btn" id="btnSetCancel">取消</button>
       <button type="submit" class="btn primary" id="btnSetSave">儲存並連線</button>
     </div>
@@ -232,8 +234,10 @@
 (() => {
   'use strict';
 
-  // 想省掉每台裝置輸入網址的步驟，可以把 Apps Script 網址直接填在這裡：
-  const DEFAULT_API_URL = '';
+  // 預設連線：每台裝置打開就直接連這裡。要換後端或密碼，改這兩行；
+  // 單一裝置想臨時用別的，按畫面右上「連線設定」改（只存在那台裝置上）。
+  const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbwCV49Fb-2xoOFwkFs8rh_WL-AJMZetVnVWYZrRaR0p4EEzmMujOpvr6ULAYPLma2Ts6Q/exec';
+  const DEFAULT_PIN = '905448';
 
   const LS = { api: 'ck.api', pin: 'ck.pin', roster: 'ck.roster', courses: 'ck.courses',
                course: 'ck.course', queue: 'ck.queue', facing: 'ck.facing', device: 'ck.device' };
@@ -245,7 +249,7 @@
 
   /* ---------- 狀態 ---------- */
   let apiUrl = store.get(LS.api, '') || DEFAULT_API_URL;
-  let pin = store.get(LS.pin, '');
+  let pin = store.get(LS.pin, '') || DEFAULT_PIN;
   let roster = store.get(LS.roster, []);      // [{id, name, courses:[]}]
   let courses = store.get(LS.courses, []);    // [name]
   let course = store.get(LS.course, '');
@@ -562,6 +566,11 @@
   }
   $('btnSettings').addEventListener('click', () => openSettings(''));
   $('btnSetCancel').addEventListener('click', () => $('dlgSettings').close());
+  $('btnSetReset').hidden = !(DEFAULT_API_URL && DEFAULT_PIN);
+  $('btnSetReset').addEventListener('click', () => {      // 把欄位填回網頁內建的預設值，按「儲存並連線」才生效
+    $('inApi').value = DEFAULT_API_URL; $('inPin').value = DEFAULT_PIN;
+    $('setMsg').textContent = '已填回預設值，按「儲存並連線」套用。';
+  });
   $('dlgSettings').addEventListener('cancel', (e) => { if (!(apiUrl && pin)) e.preventDefault(); });
   $('formSettings').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -759,7 +768,7 @@
     if (!apiUrl || !pin) { openSettings(''); }
     else {
       loadInit().then(() => { refreshStatus(); flush(); })
-        .catch((e) => { if (e.message === 'unauthorized') openSettings('密碼不對，請重新輸入。'); });
+        .catch((e) => { if (e.message !== 'network' || !roster.length) openSettings(explain(e)); });
     }
     setInterval(() => { if (!document.hidden) { rollDate(); refreshStatus(); } }, 15000);
     window.addEventListener('online', () => { flush(); refreshStatus(); });

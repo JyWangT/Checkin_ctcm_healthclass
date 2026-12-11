@@ -27,12 +27,13 @@
 3. Settings → Pages → Source 選「Deploy from a branch」→ Branch 選 `main`、`/ (root)` → Save。
 4. 一兩分鐘後網址是 `https://jywangt.github.io/Checkin_ctcm_healthclass/`。
 
-## 三、報到裝置第一次開啟
+## 三、報到裝置
 
-1. 用 Safari 或 Chrome 開上面的網址。
-2. 跳出「連線設定」：貼上 Apps Script 網址、輸入密碼 →「儲存並連線」。（每台裝置只要做一次）
-   - 想省掉貼網址：把網址填進 `index.html` 裡的 `DEFAULT_API_URL`，
-     或是把連結做成 `https://…github.io/…/?api=<Apps Script 網址>` 發給報到同仁。
+1. 用 Safari 或 Chrome 開上面的網址，會直接連到 `index.html` 裡預設的後端
+   （`DEFAULT_API_URL` 和 `DEFAULT_PIN` 兩行）。
+2. 要換後端網址或密碼：
+   - 所有裝置一起換：改 `index.html` 那兩行，push 之後一兩分鐘生效。
+   - 只換某一台：按畫面右上「連線設定」修改，只存在那台裝置上；「恢復預設」可以填回內建的值。
 3. 選課程（或按「＋ 新增課程」）→「開啟相機掃描」→ 允許相機。
 
 ## 怎麼用
@@ -58,4 +59,5 @@
 ## 注意
 
 - QR Code 的內容必須**只有 ID**（和名單 A 欄一致；純數字的 ID 開頭有沒有 0 都對得上）。
-- GitHub Pages 的網頁是公開的，但沒有密碼就讀不到名單、也寫不進報到；密碼請只給報到同仁。
+- 這個 repo 和網頁是公開的，而且密碼寫在 `index.html` 裡：拿到網址的人都能看到名單、也能寫入報到。
+  如果要收緊，把 `DEFAULT_PIN` 清空，改成每台裝置在「連線設定」手動輸入密碼。
