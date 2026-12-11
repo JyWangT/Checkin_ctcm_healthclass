@@ -50,12 +50,12 @@
   #sync { font-size: 14px; }
   #sync.warn { color: var(--err); font-weight: 600; }
 
-  main { padding: 12px 14px 40px; display: grid; gap: 12px; max-width: 1100px; margin: 0 auto; }
+  main { padding: 12px 14px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 1100px; margin: 0 auto; }
   @media (min-width: 820px) {
     main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
     .col-left { position: sticky; top: 118px; }
   }
-  .col-left, .col-right { display: grid; gap: 12px; }
+  .col-left, .col-right { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 
   .scanner {
     position: relative; background: #1d1711; border-radius: 14px; overflow: hidden;
@@ -89,6 +89,11 @@
   #result.dup { background: var(--dup-bg); border-color: var(--dup); color: var(--dup); }
   #result.err { background: var(--err-bg); border-color: var(--err); color: var(--err); }
 
+  .manual { display: flex; gap: 8px; }
+  .manual input {
+    flex: 1; min-width: 0; height: 48px; padding: 0 12px; font-size: 18px;
+    border: 1.5px solid var(--line); border-radius: 10px; background: var(--card);
+  }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 8px; text-align: center; }
   .stat .num { font-size: 34px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -171,6 +176,10 @@
       <div class="big" id="resBig">請將 QR Code 對準鏡頭</div>
       <div class="sub" id="resSub"></div>
     </div>
+    <form class="manual" id="formManual" autocomplete="off">
+      <input type="text" id="inManual" placeholder="手動輸入代碼，例如 A1234" maxlength="40" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="手動輸入代碼">
+      <button type="submit" class="btn primary">報到</button>
+    </form>
     <div class="stats">
       <div class="stat"><div class="num" id="nExpected">–</div><div class="lbl">應到</div><div class="note" id="noteExpected"></div></div>
       <div class="stat done"><div class="num" id="nChecked">–</div><div class="lbl">已報到</div><div class="note" id="noteChecked"></div></div>
@@ -184,7 +193,7 @@
         <button role="tab" id="tabMissing" aria-selected="true">未報到</button>
         <button role="tab" id="tabChecked" aria-selected="false">已報到</button>
       </div>
-      <div class="search"><input type="search" id="q" placeholder="搜尋法名或 ID" autocomplete="off"></div>
+      <div class="search"><input type="search" id="q" placeholder="在名單裡搜尋（這裡不是報到）" autocomplete="off"></div>
       <ul class="list" id="list"></ul>
     </div>
   </div>
@@ -506,12 +515,12 @@
 
     if (!course) { ul.appendChild(emptyRow('選好課程後，這裡會顯示名單')); return; }
     if (tab === 'missing' && !hasRoster) {
-      ul.appendChild(emptyRow('沒有名單，所以沒有「未報到」可以列。掃到的代碼都在「已報到」。')); return;
+      ul.appendChild(q ? noMatchRow() : emptyRow('沒有名單，所以沒有「未報到」可以列。掃到的代碼都在「已報到」。')); return;
     }
 
     if (tab === 'missing') {
       const rows = missing.filter(match);
-      if (!rows.length) { ul.appendChild(emptyRow(q ? '找不到符合的法師' : '全部都報到了')); return; }
+      if (!rows.length) { ul.appendChild(q ? noMatchRow() : emptyRow('全部都報到了')); return; }
       rows.forEach((m) => {
         const li = document.createElement('li');
         li.appendChild(who(m.name, m.id));
@@ -525,7 +534,7 @@
       });
     } else {
       const rows = done.filter(match).sort((a, b) => String(b.time).localeCompare(String(a.time)));
-      if (!rows.length) { ul.appendChild(emptyRow(q ? '找不到符合的法師' : '還沒有人報到')); return; }
+      if (!rows.length) { ul.appendChild(q ? noMatchRow() : emptyRow('還沒有人報到')); return; }
       rows.forEach((x) => {
         const li = document.createElement('li');
         const w = who(x.name, x.id);
@@ -547,6 +556,19 @@
     w.appendChild(n);
     if (name) { const i = document.createElement('div'); i.className = 'id'; i.textContent = 'ID ' + id; w.appendChild(i); }
     return w;
+  }
+  // 搜尋不到時：如果輸入的是一個還沒報到的代碼，直接給一顆「用這個代碼報到」的按鈕
+  function noMatchRow() {
+    const code = $('q').value.trim();
+    const li = emptyRow('');
+    const had = checked.get(idKey(code));
+    if (had) { li.textContent = '「' + (had.name || had.id) + '」已經報到了（' + had.time + '），在「已報到」分頁。'; return li; }
+    if (!/^[A-Za-z0-9._-]{1,40}$/.test(code)) { li.textContent = '名單裡找不到符合的'; return li; }
+    const t = document.createElement('div'); t.textContent = '名單裡找不到「' + code + '」'; t.style.marginBottom = '10px';
+    const b = document.createElement('button'); b.className = 'btn primary'; b.textContent = '用代碼「' + code + '」直接報到';
+    b.addEventListener('click', () => { $('q').value = ''; handleScan(code, false); });
+    li.appendChild(t); li.appendChild(b);
+    return li;
   }
   function tagEl(text, cls) { const s = document.createElement('span'); s.className = 'tag ' + cls; s.textContent = text; return s; }
   function emptyRow(text) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = text; return li; }
@@ -657,6 +679,13 @@
   $('tabMissing').addEventListener('click', () => { tab = 'missing'; render(); });
   $('tabChecked').addEventListener('click', () => { tab = 'checked'; render(); });
   $('q').addEventListener('input', render);
+  $('formManual').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = $('inManual').value.trim();
+    if (!v) return;
+    $('inManual').value = '';
+    handleScan(v, false);
+  });
 
   /* ---------- 聲音 ---------- */
   let audio = null;
